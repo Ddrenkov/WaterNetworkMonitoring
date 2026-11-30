@@ -2,13 +2,16 @@ namespace WaterNetworkMonitoring.Models
 {
     public class WasteWaterReading
     {
+        // Stores one wastewater reading with flow, water level and time.
+        // Records whether rain occurs during the previous two hours.
+
         public long Id { get; set; }
         public int LoggerId { get; set; }
         public DateTime TakenAt { get; set; }
-        // Average flow over the preceding two hours.
+        // Stores the average flow for the previous two hours.
         public decimal FlowM3PerHour { get; set; }
         public decimal WaterLevelMetres { get; set; }
-        // True if rain occurred during any part of the preceding two-hour interval.
+        // Shows whether rain occurs during any part of the previous two-hour period.
         public bool IsRaining { get; set; }
         public bool IsSimulated { get; set; }
         public PressureLogger Logger { get; set; } = null!;

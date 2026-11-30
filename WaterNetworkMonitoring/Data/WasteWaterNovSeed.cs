@@ -8,7 +8,7 @@ namespace WaterNetworkMonitoring.Data
         internal static readonly DateTime End = new DateTime(2026, 12, 1);
 
         internal sealed record RainPeriod(DateTime Start, DateTime End);
-        // Example rain dates, not historical weather observations.
+        // Uses example rain dates, not actual weather records.
         internal static readonly RainPeriod[] RainPeriods =
         {
             new(new DateTime(2026, 11, 3, 6, 0, 0), new DateTime(2026, 11, 3, 9, 0, 0)),
@@ -18,6 +18,8 @@ namespace WaterNetworkMonitoring.Data
             new(new DateTime(2026, 11, 27, 6, 0, 0), new DateTime(2026, 11, 27, 9, 0, 0))
         };
 
+        // Continues the wastewater example through November with five rain periods.
+        // The blockage at W2 becomes worse, so its flow falls more and its water level rises.
         public static List<WasteWaterReading> GenerateReadings()
         {
             var result = new List<WasteWaterReading>();
@@ -32,6 +34,7 @@ namespace WaterNetworkMonitoring.Data
                 for (int i = 0; i < loggers.Length; i++)
                 {
                     decimal flowTotal = 0, levelTotal = 0;
+                    // Creates eight smaller samples so the two-hour reading includes changes during that period.
                     for (var sample = from; sample < time; sample = sample.AddMinutes(15))
                     {
                         int slot = sample.Hour * 4 + sample.Minute / 15;
@@ -44,13 +47,14 @@ namespace WaterNetworkMonitoring.Data
                         decimal flow = averageFlow[i] * hourFactor * daily * variation;
                         decimal level = .10m + i * .02m + flow * .022m + ((slot + i * 3) % 7 - 3) * .001m;
 
-                        // Continue October's obstruction: W2 loses 35% to 65% of normal flow.
+                        // Continues October's blockage: W2 loses 35% to 65% of normal flow.
                         // Upstream backwater grows from 25 cm to 50 cm during November.
                         decimal progress = (decimal)((sample - Start).TotalHours / (End - Start).TotalHours);
                         bool blocked = loggers[i].Id == 300002;
                         flowTotal += flow * (blocked ? .65m - .30m * progress : 1m);
                         levelTotal += level + (blocked ? .25m + .25m * progress : 0m);
                     }
+                    // Averages the samples, adds the rain effect and saves one reading for this logger.
                     result.Add(new WasteWaterReading
                     {
                         LoggerId = loggers[i].Id, TakenAt = time,

@@ -36,6 +36,7 @@ namespace WaterNetworkMonitoring
 
         internal Loggers(DashboardData preview) : this() => previewData = preview;
 
+        // Loads all city zones and the Zapad pipes, then starts loading the logger readings.
         private void Loggers_Load(object? sender, EventArgs e)
         {
             if (DesignMode || LicenseManager.UsageMode == LicenseUsageMode.Designtime || neighbourhoods != null) return;
@@ -91,8 +92,10 @@ namespace WaterNetworkMonitoring
         private async void refreshReadingsButton_Click(object? sender, EventArgs e) => await LoadLoggerReadingsAsync();
         private void periodSelector_SelectedIndexChanged(object? sender, EventArgs e) => UpdateCharts();
 
+        // Loads the logger readings and fills the month list.
         private async Task LoadLoggerReadingsAsync()
         {
+            // Stops the old loading request so only the new result is used.
             loadCancellation?.Cancel(); loadCancellation?.Dispose();
             loadCancellation=new CancellationTokenSource();
             var token=loadCancellation.Token;
@@ -117,6 +120,7 @@ namespace WaterNetworkMonitoring
             finally { if(!IsDisposed && !Disposing && !token.IsCancellationRequested) refreshReadingsButton.Enabled=true; }
         }
 
+        // Uses the loaded Zapad readings for the graphs. Other zones have no graph data.
         private void UpdateCharts()
         {
             bool wasVisible=chartsShown;
@@ -168,7 +172,7 @@ namespace WaterNetworkMonitoring
         private void map_Load(object? sender, EventArgs e)
         {
             if (DesignMode || LicenseManager.UsageMode == LicenseUsageMode.Designtime) return;
-            // Apply the city view after GMap completes its own startup and layout.
+            // Applies the city view after GMap finishes loading the map.
             map.BeginInvoke(new Action(() =>
             {
                 if (IsDisposed || map.IsDisposed) return;
@@ -210,7 +214,7 @@ namespace WaterNetworkMonitoring
         private void SelectZoneAt(PointLatLng point)
         {
             if (neighbourhoods == null) return;
-            // At a shared edge, select the smallest containing neighbourhood consistently.
+            // Selects the smallest zone when a point is inside more than one zone.
             var polygon = neighbourhoods.Polygons
                 .Where(p => BlagoevgradNeighbourhoods.Contains(p, point))
                 .OrderBy(p => PolygonArea(p.Points))

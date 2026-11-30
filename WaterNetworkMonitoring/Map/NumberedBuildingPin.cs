@@ -3,6 +3,7 @@ using System.Drawing.Drawing2D;
 
 namespace WaterNetworkMonitoring
 {
+    // Displays building markers and their numbers on the map.
     internal sealed class NumberedBuildingPin : GMapMarker
     {
         private readonly bool showNumber;
@@ -10,6 +11,7 @@ namespace WaterNetworkMonitoring
         private readonly string number;
         private readonly bool compact;
 
+        // Sets the marker position, number and size for the selected display mode.
         public NumberedBuildingPin(BuildingMapData.Building building, bool showNumber, bool selected, bool compact = false)
             : base(building.Position)
         {
@@ -30,6 +32,7 @@ namespace WaterNetworkMonitoring
             IsHitTestVisible = true;
         }
 
+        // Draws a small circle or a full marker and highlights the selected building.
         public override void OnRender(Graphics graphics)
         {
             var state = graphics.Save();

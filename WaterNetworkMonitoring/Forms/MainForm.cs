@@ -33,6 +33,7 @@ namespace WaterNetworkMonitoring
                 currentAccount.Role == "Admin";
         }
        
+        // Opens the accounts page for the current Admin account.
         private void btnAccountManagement_Click(object sender, EventArgs e)
         {
             if (currentAccount.Role != "Admin")
@@ -82,6 +83,7 @@ namespace WaterNetworkMonitoring
         {
             this.Close();
         }
+        // Replaces the old page with the dashboard, which loads its map and readings.
         private void btnDashboard_Click(object sender, EventArgs e)
         {
             foreach (Control content in panelContent.Controls.Cast<Control>().ToArray())
@@ -97,6 +99,7 @@ namespace WaterNetworkMonitoring
             panelContent.Controls.Add(dashboard);
         }
 
+        // Opens the Loggers page, which loads the zones and logger data.
         private void btnLoggers_Click(object sender, EventArgs e)
         {
             foreach (Control content in panelContent.Controls.Cast<Control>().ToArray())
@@ -113,6 +116,7 @@ namespace WaterNetworkMonitoring
             panelContent.Controls.Add(loggers);
             loggers.Show();
         }
+        // Opens the Water Meters page, which loads buildings and monthly water use.
         private void btnWaterMeters_Click(object sender, EventArgs e)
         {
             foreach (Control content in panelContent.Controls.Cast<Control>().ToArray())
@@ -130,6 +134,7 @@ namespace WaterNetworkMonitoring
             waterMeters.Show();
         }
 
+        // Opens the Waste Water page, which loads the pipe network and logger readings.
         private void btnWasteWater_Click(object sender, EventArgs e)
         {
             foreach (Control content in panelContent.Controls.Cast<Control>().ToArray()) content.Dispose();

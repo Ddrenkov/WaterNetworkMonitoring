@@ -44,6 +44,7 @@ namespace WaterNetworkMonitoring
 
         private bool IsDesigner() => DesignMode || LicenseManager.UsageMode == LicenseUsageMode.Designtime;
 
+        // Loads the saved zones and buildings, then loads the monthly meter data.
         private async void WaterMeters_Load(object? sender, EventArgs e)
         {
             if (IsDesigner() || initialized) return;
@@ -52,7 +53,7 @@ namespace WaterNetworkMonitoring
             initialized = true;
             GMaps.Instance.Mode = previewData == null ? AccessMode.ServerAndCache : AccessMode.CacheOnly;
             map.MapProvider = OSMap.Instance;
-            // The zones select buildings only; this map deliberately has no polygon overlay.
+            // Uses the zones to select buildings and shows only the building markers on this map.
             map.Overlays.Add(pins);
             foreach (var zone in zones.OrderBy(z => z.Name)) zoneSelector.Items.Add(zone.Name);
             zoneSelector.SelectedIndex = 0;
@@ -100,7 +101,7 @@ namespace WaterNetworkMonitoring
             var area = map.ViewArea;
             if (area.IsEmpty) return;
             var filtered = FilteredBuildings().ToList();
-            // Keep all records numbered, but only create drawing objects for the current viewport.
+            // Keeps all building numbers and creates markers only for the visible part of the map.
             double latMargin = area.HeightLat * .1, lngMargin = area.WidthLng * .1;
             var visible = filtered.Where(b => b.Latitude >= area.Bottom - latMargin &&
                 b.Latitude <= area.Top + latMargin && b.Longitude >= area.Left - lngMargin &&
@@ -175,8 +176,10 @@ namespace WaterNetworkMonitoring
 
         private async void reloadConsumptionButton_Click(object? sender, EventArgs e) => await LoadConsumptionAsync();
 
+        // Loads the meter readings and monthly water use through WaterMeterConsumptionData.
         private async Task LoadConsumptionAsync()
         {
+            // Stops the previous request before loading the meter data again.
             loadCancellation?.Cancel();
             loadCancellation?.Dispose();
             loadCancellation = new CancellationTokenSource();
@@ -192,6 +195,7 @@ namespace WaterNetworkMonitoring
             catch (Exception ex) when (ex is Microsoft.Data.SqlClient.SqlException or InvalidOperationException or TimeoutException)
             {
                 if (IsDisposed || Disposing || token.IsCancellationRequested) return;
+                // Clears the old table and graph when the readings cannot be loaded.
                 consumption = null;
                 consumptionGrid.Rows.Clear();
                 consumptionGrid.Columns.Clear();
@@ -206,6 +210,7 @@ namespace WaterNetworkMonitoring
             }
         }
 
+        // Adds the loaded meters and their monthly water use to the table.
         private void ShowConsumption(WaterMeterConsumptionData result)
         {
             consumption = result;
@@ -263,6 +268,7 @@ namespace WaterNetworkMonitoring
             }
         }
 
+        // Uses the selected table row to find the same building on the map.
         private void consumptionGrid_CurrentCellChanged(object? sender, EventArgs e)
         {
             if (selectingMeter) return;
@@ -275,6 +281,7 @@ namespace WaterNetworkMonitoring
             finally { selectingMeter = false; }
         }
 
+        // Uses the selected meter data to show its monthly water use in the graph.
         private void ShowSelectedConsumption()
         {
             consumptionChart.SetSeries();

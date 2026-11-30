@@ -26,6 +26,8 @@ namespace WaterNetworkMonitoring.Data
             new(SouthLoggerId, 4.3m, 0.005m)
         };
 
+        // Selects the branch logger that supplies each meter.
+        // Skaptopara uses L2, the listed north meters use L3, and the rest use L4.
         public static int LoggerForMeter(int meterId)
         {
             if (meterId == SkaptoparaMeterId) return BranchLoggerId;
@@ -33,6 +35,8 @@ namespace WaterNetworkMonitoring.Data
             return SouthLoggerId;
         }
 
+        // Creates the four clean-water loggers and their map positions.
+        // L1 is the main inlet, and L2, L3 and L4 belong to its three branches.
         public static PressureLogger[] GetLoggers()
         {
             return new[]
@@ -63,6 +67,8 @@ namespace WaterNetworkMonitoring.Data
             };
         }
 
+        // Keeps the October readings for L1 and L2 and adds readings for L3 and L4.
+        // Sets the inlet flow to the total flow of the three branches.
         public static List<LoggerReading> GenerateReadings()
         {
             // The October seed provides the original inlet and Skaptopara readings.
@@ -105,6 +111,7 @@ namespace WaterNetworkMonitoring.Data
             return october.LoggerReadings;
         }
 
+        // Groups the readings by meter and sorts each group by time.
         private static Dictionary<int, List<WaterMeterReading>> GroupMeterReadings(List<WaterMeterReading> readings)
         {
             var histories = new Dictionary<int, List<WaterMeterReading>>();
@@ -119,6 +126,8 @@ namespace WaterNetworkMonitoring.Data
             return histories;
         }
 
+        // Calculates this branch flow from the change in the meter counters.
+        // Only the meters assigned to this logger are included.
         private static decimal FlowForBranch(int loggerId,
             Dictionary<int, List<WaterMeterReading>> histories, DateTime time)
         {
@@ -130,10 +139,12 @@ namespace WaterNetworkMonitoring.Data
                 decimal after = CounterAt(history.Value, time);
                 litres += after - before;
             }
-            // Convert litres in 15 minutes to cubic metres per hour.
+            // Converts litres in 15 minutes to cubic metres per hour.
             return decimal.Round(litres * 0.004m, 3);
         }
 
+        // Finds the meter counter at the required time.
+        // Estimates missing exact counters between the readings before and after the required time.
         internal static decimal CounterAt(IReadOnlyList<WaterMeterReading> readings, DateTime time)
         {
             WaterMeterReading? before = null;
@@ -152,6 +163,7 @@ namespace WaterNetworkMonitoring.Data
             decimal lastCounter = decimal.Parse(after.Reading, CultureInfo.InvariantCulture);
             decimal fraction = (decimal)((time - before.TakenAt).TotalSeconds /
                 (after.TakenAt - before.TakenAt).TotalSeconds);
+            // Assumes water use is spread evenly between these two readings.
             return firstCounter + (lastCounter - firstCounter) * fraction;
         }
     }

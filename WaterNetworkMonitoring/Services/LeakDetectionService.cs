@@ -3,6 +3,7 @@ using WaterNetworkMonitoring.Models;
 
 namespace WaterNetworkMonitoring.Services
 {
+    // Keeps the supplied water, the water used and the detection result for one time period.
     public sealed record BranchBalance(DateTime From, DateTime To,
         decimal SuppliedM3, decimal ConsumedM3, decimal ExcessM3PerHour,
         decimal Cusum, bool LeakSuspected, bool PressureDrop)
@@ -10,12 +11,14 @@ namespace WaterNetworkMonitoring.Services
         public decimal DetectionThreshold { get; init; }
     }
 
+    // Compares supplied water with meter use and checks for a possible leak.
     public static class LeakDetectionService
     {
         private const int IntervalMinutes = 15;
         private const decimal IntervalHours = IntervalMinutes / 60m;
         private const int MinimumBaselineCount = 10;
 
+        // Checks a logger that supplies one assigned meter.
         public static IReadOnlyList<BranchBalance> AnalyzeBranch(PressureLogger branch,
             IEnumerable<LoggerReading> loggerReadings, IEnumerable<WaterMeterReading> meterReadings,
             DateTime baselineEnd)
@@ -26,6 +29,7 @@ namespace WaterNetworkMonitoring.Services
             return AnalyzeMeterBalance(branch, loggerReadings, new[] { meter }, meterReadings, baselineEnd);
         }
 
+        // Checks the meters assigned to this branch logger.
         public static IReadOnlyList<BranchBalance> AnalyzeSubzone(PressureLogger branch,
             IEnumerable<LoggerReading> loggerReadings, IEnumerable<WaterMeter> meters,
             IEnumerable<WaterMeterReading> meterReadings, DateTime baselineEnd)
@@ -34,6 +38,7 @@ namespace WaterNetworkMonitoring.Services
             return AnalyzeMeterBalance(branch, loggerReadings, assignedMeters, meterReadings, baselineEnd);
         }
 
+        // Compares supplied water with used water for the same periods, then applies CUSUM.
         public static IReadOnlyList<BranchBalance> AnalyzeMeterBalance(PressureLogger supply,
             IEnumerable<LoggerReading> loggerReadings, IEnumerable<WaterMeter> meters,
             IEnumerable<WaterMeterReading> meterReadings, DateTime baselineEnd, bool requireBaseline = true)
@@ -55,6 +60,7 @@ namespace WaterNetworkMonitoring.Services
                 decimal? consumed = CalculateConsumption(histories.Values, from, to);
                 if (!consumed.HasValue) continue;
 
+                // Changes the water difference into cubic metres per hour.
                 decimal hours = (decimal)(to - from).TotalHours;
                 decimal difference = (supplied.Value.Volume - consumed.Value) / hours;
                 var balance = new BranchBalance(from, to, supplied.Value.Volume, consumed.Value, difference, 0, false, false);
@@ -63,6 +69,7 @@ namespace WaterNetworkMonitoring.Services
             return ApplyCusum(balances, baselineEnd, requireBaseline);
         }
 
+        // Compares the main inlet flow with the total flow of its branch loggers.
         public static IReadOnlyList<BranchBalance> AnalyzeInlet(PressureLogger inlet,
             IEnumerable<PressureLogger> loggers, IEnumerable<LoggerReading> readings, DateTime baselineEnd)
         {
@@ -84,6 +91,7 @@ namespace WaterNetworkMonitoring.Services
             return ApplyCusum(balances, baselineEnd);
         }
 
+        // Groups readings by meter, sorts them by time and checks for repeated times.
         private static Dictionary<int, WaterMeterReading[]> PrepareMeterHistories(
             IEnumerable<WaterMeter> meters, IEnumerable<WaterMeterReading> readings)
         {
@@ -99,6 +107,7 @@ namespace WaterNetworkMonitoring.Services
             return histories;
         }
 
+        // Sorts the logger readings and checks their times, flow and pressure.
         private static LoggerReading[] PrepareLoggerReadings(int loggerId, IEnumerable<LoggerReading> readings)
         {
             var rows = readings.Where(reading => reading.LoggerId == loggerId).OrderBy(reading => reading.TakenAt).ToArray();
@@ -108,18 +117,21 @@ namespace WaterNetworkMonitoring.Services
             return rows;
         }
 
+        // Checks that flow and pressure are not negative.
         private static void ValidateMeasurements(IEnumerable<LoggerReading> readings)
         {
             if (readings.Any(reading => reading.FlowM3PerHour < 0 || reading.PressureBar < 0))
                 throw new ArgumentException("Logger readings must be nonnegative.");
         }
 
+        // Adds the water supplied during the period and calculates its average pressure.
         private static (decimal Volume, decimal Pressure)? CalculateSupply(LoggerReading[] rows, DateTime from, DateTime to)
         {
             decimal volume = 0, pressure = 0;
             DateTime covered = from;
             foreach (var row in rows.Where(reading => reading.TakenAt > from && reading.TakenAt.AddMinutes(-IntervalMinutes) < to))
             {
+                // Uses this reading only for the previous 15 minutes.
                 DateTime start = row.TakenAt.AddMinutes(-IntervalMinutes);
                 DateTime left = start > from ? start : from;
                 DateTime right = row.TakenAt < to ? row.TakenAt : to;
@@ -129,10 +141,12 @@ namespace WaterNetworkMonitoring.Services
                 pressure += row.PressureBar * hours;
                 covered = right;
             }
+            // Skips the comparison when the readings do not cover the whole period.
             if (covered != to || to <= from) return null;
             return (volume, pressure / (decimal)(to - from).TotalHours);
         }
 
+        // Subtracts the old counter from the new one and changes litres to cubic metres.
         private static decimal? CalculateConsumption(IEnumerable<WaterMeterReading[]> histories, DateTime from, DateTime to)
         {
             decimal litres = 0;
@@ -146,6 +160,7 @@ namespace WaterNetworkMonitoring.Services
             return litres / 1000m;
         }
 
+        // Finds the counter at the needed time, or calculates it between nearby readings.
         private static decimal? CounterAt(WaterMeterReading[] rows, DateTime time)
         {
             var left = rows.LastOrDefault(reading => reading.TakenAt <= time);
@@ -162,6 +177,7 @@ namespace WaterNetworkMonitoring.Services
             return first + (last - first) * fraction;
         }
 
+        // Finds the middle time gap to know how far apart the readings normally are.
         private static double TypicalGapSeconds(WaterMeterReading[] rows)
         {
             var gaps = new List<double>();
@@ -171,10 +187,12 @@ namespace WaterNetworkMonitoring.Services
             return gaps.Count == 0 ? 0 : gaps[gaps.Count / 2];
         }
 
+        // Uses normal water differences as a starting point and checks the later changes.
         private static IReadOnlyList<BranchBalance> ApplyCusum(List<(BranchBalance Balance, decimal Pressure)> balances,
             DateTime baselineEnd, bool requireBaseline = true)
         {
             var baseline = balances.Where(item => item.Balance.To <= baselineEnd).ToArray();
+            // Uses the first ten balances if the earlier normal period is too short.
             if (baseline.Length < MinimumBaselineCount) baseline = balances.Take(MinimumBaselineCount).ToArray();
             if (baseline.Length < MinimumBaselineCount)
             {
@@ -184,6 +202,7 @@ namespace WaterNetworkMonitoring.Services
             if (baseline[^1].Balance.To > baselineEnd) baselineEnd = baseline[^1].Balance.To;
             decimal mean = baseline.Average(item => item.Balance.ExcessM3PerHour);
             decimal sigma = StandardDeviation(baseline.Select(item => item.Balance.ExcessM3PerHour).ToArray(), mean);
+            // Allows small changes and sets the limit used for the CUSUM check.
             decimal allowance = Math.Max(0.05m, sigma * 0.5m);
             decimal threshold = Math.Max(0.20m, sigma * 5m);
             decimal baselinePressure = baseline.Average(item => item.Pressure);
@@ -193,10 +212,12 @@ namespace WaterNetworkMonitoring.Services
             foreach (var item in balances)
             {
                 var balance = item.Balance;
+                // Starts CUSUM again if there is a gap between the periods.
                 if (previousEnd != balance.From) cusum = 0;
                 bool afterBaseline = balance.From >= baselineEnd;
                 if (afterBaseline)
                     cusum = Math.Max(0, cusum + balance.ExcessM3PerHour - mean - allowance);
+                // Checks CUSUM and the current difference together. Pressure is a separate check.
                 result.Add(balance with
                 {
                     Cusum = cusum,
@@ -209,6 +230,7 @@ namespace WaterNetworkMonitoring.Services
             return result;
         }
 
+        // Calculates how much the normal water differences change around their average.
         private static decimal StandardDeviation(decimal[] values, decimal mean)
         {
             decimal squaredDifferences = 0;
@@ -221,6 +243,7 @@ namespace WaterNetworkMonitoring.Services
             return (decimal)Math.Sqrt((double)variance);
         }
 
+        // Checks for eight digits and changes the counter text into a number.
         private static int Counter(string reading)
         {
             if (reading.Length != 8 || reading.Any(character => character is < '0' or > '9'))

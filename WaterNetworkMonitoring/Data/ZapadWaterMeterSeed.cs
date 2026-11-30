@@ -4,9 +4,11 @@ namespace WaterNetworkMonitoring.Data
 {
     internal static class ZapadWaterMeterSeed
     {
+        // Creates the 67 Zapad meters with their IDs and building numbers.
+        // Their counters start at zero here, and the other seeds create the reading history.
         public static WaterMeter[] GetReadings()
         {
-            // Zapad prototype readings, taken on 8 November 2026 at 22:00:00.
+            // Sets the date of the Zapad example readings to 8 November 2026 at 22:00:00.
             var takenAt = new DateTime(2026, 11, 8, 22, 0, 0);
 
             return new WaterMeter[]

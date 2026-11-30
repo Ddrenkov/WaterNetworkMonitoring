@@ -18,6 +18,7 @@ namespace WaterNetworkMonitoring
             Resize += (_, _) => btnRegister.Left = Math.Max(0, (ClientSize.Width - btnRegister.Width) / 2);
             this.accountId = accountId;
             cmbRole.SelectedItem = "User";
+            // Loads the saved account details when an existing account is opened for editing.
             if (accountId.HasValue)
             {
                 using var db = new AppDbContext();

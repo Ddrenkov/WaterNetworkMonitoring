@@ -6,6 +6,7 @@ using WaterNetworkMonitoring.Models;
 
 namespace WaterNetworkMonitoring.Services
 {
+    // Calculates how many litres each meter records during each month.
     internal sealed class WaterMeterConsumptionData
     {
         internal sealed record Month(int Year, int Number)
@@ -17,6 +18,7 @@ namespace WaterNetworkMonitoring.Services
         public List<Month> Months { get; } = new();
         public List<MeterUsage> Meters { get; } = new();
 
+        // Groups the readings by meter and calculates its monthly water use.
         internal WaterMeterConsumptionData(IEnumerable<WaterMeter> meters, IEnumerable<WaterMeterReading> readings)
         {
             var histories = readings.GroupBy(reading => reading.WaterMeterId)
@@ -31,10 +33,11 @@ namespace WaterNetworkMonitoring.Services
                     consumption.Add(month, Calculate(history, month));
                 Meters.Add(new MeterUsage(meter, consumption));
             }
-            // A boundary observation in August or December is not a complete month of consumption.
+            // Removes months where no meter has enough readings to calculate water use.
             Months.RemoveAll(month => !Meters.Any(m => m.Months[month].Litres.HasValue));
         }
 
+        // Loads the meters and their reading history from the database.
         internal static async Task<WaterMeterConsumptionData> LoadAsync(CancellationToken cancellationToken)
         {
             using var db = new AppDbContext();
@@ -58,6 +61,7 @@ namespace WaterNetworkMonitoring.Services
             return new WaterMeterConsumptionData(meters, readings);
         }
 
+        // Finds the months covered by the saved readings.
         private static List<Month> FindMonths(IEnumerable<WaterMeterReading> readings)
         {
             var months = new List<Month>();
@@ -74,12 +78,14 @@ namespace WaterNetworkMonitoring.Services
             return months;
         }
 
+        // Calculates monthly use from the counter at the start of the month and the next month.
         private static Consumption Calculate(WaterMeterReading[] history, Month month)
         {
             var from = new DateTime(month.Year, month.Number, 1);
             var to = from.AddMonths(1);
             var left = history.LastOrDefault(reading => reading.TakenAt <= from);
             var right = history.FirstOrDefault(reading => reading.TakenAt >= to);
+            // Returns no result if the readings do not cover both ends of the month.
             if (left == null || right == null)
                 return new Consumption(null, false, "Readings before and after the month are needed.");
 
@@ -94,12 +100,14 @@ namespace WaterNetworkMonitoring.Services
                 return new Consumption(null, false, "A month boundary has missing readings.");
 
             decimal litres = end.Value - start.Value;
+            // Marks the result as estimated when an exact month counter is not recorded.
             bool estimated = left.TakenAt != from || right.TakenAt != to;
             if (estimated)
                 return new Consumption(litres, true, "Midnight counters estimated between the surrounding readings.");
             return new Consumption(litres, false, "Difference between recorded counters at both month boundaries.");
         }
 
+        // Checks repeated times, eight-digit counters and counters that become lower.
         private static string? ValidateReadings(WaterMeterReading[] rows)
         {
             for (int i = 1; i < rows.Length; i++)
@@ -119,6 +127,7 @@ namespace WaterNetworkMonitoring.Services
             return null;
         }
 
+        // Finds the middle time gap between readings.
         private static double TypicalGapSeconds(WaterMeterReading[] rows)
         {
             var gaps = new List<double>();
@@ -132,6 +141,7 @@ namespace WaterNetworkMonitoring.Services
             return gaps[gaps.Count / 2];
         }
 
+        // Calculates a missing exact counter only when readings before and after it are close enough.
         private static decimal? CounterAt(WaterMeterReading[] rows, DateTime time, double typicalGap)
         {
             var left = rows.LastOrDefault(reading => reading.TakenAt <= time);
@@ -141,6 +151,7 @@ namespace WaterNetworkMonitoring.Services
             var right = rows.FirstOrDefault(reading => reading.TakenAt > time);
             if (right == null) return null;
             double gap = (right.TakenAt - left.TakenAt).TotalSeconds;
+            // Leaves the counter unknown if the gap is more than 1.5 times the normal gap.
             if (gap > typicalGap * 1.5) return null;
 
             decimal fraction = (decimal)((time - left.TakenAt).TotalSeconds / gap);

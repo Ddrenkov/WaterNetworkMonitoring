@@ -38,6 +38,7 @@ namespace WaterNetworkMonitoring
         internal WasteWater(WasteWaterData preview) : this() => previewData = preview;
         private bool IsDesigner() => DesignMode || LicenseManager.UsageMode == LicenseUsageMode.Designtime;
 
+        // Loads the Zapad zone and buildings, then loads the wastewater network and loggers.
         private async void WasteWater_Load(object? sender, EventArgs e)
         {
             if (initialized || IsDesigner()) return;
@@ -77,6 +78,7 @@ namespace WaterNetworkMonitoring
             map.OnMarkerLeave += _ => map.Cursor = Cursors.Default;
             try
             {
+                // Reads the saved nodes and pipes while keeping the page able to respond.
                 var result = await Task.Run(() => WasteWaterNetwork.Load());
                 if (IsDisposed || Disposing) return;
                 network = result;
@@ -138,6 +140,7 @@ namespace WaterNetworkMonitoring
             if (network != null)
                 statusLabel.Text = $"Zapad · {network.Nodes.Values.Count(n => n.BuildingNumber.HasValue)} building connections · {network.ComponentCount} pipe groups · {loggerLoadMessage}";
         }
+        // Shows the blockage result and the last six readings for each logger with a warning.
         private void ShowMaintenance(PressureLogger[] loggers, List<WasteWaterMaintenance.Alert> alerts,
             List<WasteWaterReading> readings)
         {
@@ -167,8 +170,10 @@ namespace WaterNetworkMonitoring
             LayoutMap();
         }
         private async void refreshLoggersButton_Click(object? sender,EventArgs e) => await LoadLoggersAsync();
+        // Loads the wastewater readings, checks for a blockage and adds the saved logger positions.
         private async Task LoadLoggersAsync()
         {
+            // Stops the old request before loading the data again.
             loadCancellation?.Cancel();
             loadCancellation?.Dispose();
             loadCancellation = new CancellationTokenSource();
@@ -184,6 +189,7 @@ namespace WaterNetworkMonitoring
                 loggerPins.Markers.Clear();
                 var loggers = data.Loggers.Where(l => l.WaterSystem == WaterSystem.Wastewater && l.ZoneName == "Zapad").ToArray();
                 var ids = loggers.Select(l => l.Id).ToHashSet();
+                // Sends the loaded Zapad readings to the blockage check.
                 var alerts = WasteWaterMaintenance.FindAlerts(data.Readings.Where(r => ids.Contains(r.LoggerId)));
                 ShowMaintenance(loggers, alerts, data.Readings);
                 foreach (var logger in loggers.Where(l => double.IsFinite(l.Latitude) && double.IsFinite(l.Longitude) && l.Latitude != 0 && l.Longitude != 0 &&
@@ -200,6 +206,7 @@ namespace WaterNetworkMonitoring
                 foreach (var pin in loggerPins.Markers) pin.Dispose();
                 loggerPins.Markers.Clear();
                 ShowMaintenance(Array.Empty<PressureLogger>(), new List<WasteWaterMaintenance.Alert>(), new List<WasteWaterReading>());
+                // Shows a loading error after clearing the old logger results.
                 loggerLoadMessage = "Loggers unavailable. Run Update-Database, then Refresh.";
                 System.Diagnostics.Trace.TraceWarning("Wastewater loggers: "+ex.Message);
             }

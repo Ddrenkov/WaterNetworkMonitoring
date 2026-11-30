@@ -5,6 +5,7 @@ using WaterNetworkMonitoring.Services;
 
 namespace WaterNetworkMonitoring
 {
+    // Displays clean-water loggers and their latest readings on the map.
     internal sealed class LoggerMapPin : GMapMarker
     {
         private readonly string label;
@@ -12,6 +13,7 @@ namespace WaterNetworkMonitoring
         private bool suspectedLeak;
         public int LoggerId { get; }
 
+        // Sets the logger label, colour and label position.
         private LoggerMapPin(PressureLogger logger) : base(new PointLatLng(logger.Latitude, logger.Longitude))
         {
             LoggerId = logger.Id;
@@ -38,6 +40,7 @@ namespace WaterNetworkMonitoring
 
         public static GMapOverlay CreateOverlay() => new("zapad-loggers");
 
+        // Updates the logger markers, latest readings and suspected leak state.
         public static void UpdateReadings(GMapOverlay? overlay, DashboardData? data,
             DateTime? through = null, int? flaggedLoggerId = null, BuildingPipeGraph? pipeline = null)
         {
@@ -62,11 +65,13 @@ namespace WaterNetworkMonitoring
             }
         }
 
+        // Checks that the logger has valid map coordinates.
         private static bool HasValidPosition(PressureLogger logger) =>
             double.IsFinite(logger.Latitude) && double.IsFinite(logger.Longitude) &&
             logger.Latitude != 0 && logger.Longitude != 0 &&
             Math.Abs(logger.Latitude) <= 90 && Math.Abs(logger.Longitude) <= 180;
 
+        // Removes markers for loggers that are no longer in the loaded data.
         private static void RemoveMissingPins(GMapOverlay overlay, List<PressureLogger> loggers)
         {
             var ids = loggers.Select(logger => logger.Id).ToHashSet();
@@ -78,10 +83,12 @@ namespace WaterNetworkMonitoring
             }
         }
 
+        // Finds the latest reading up to the selected time.
         private static LoggerReading? LatestReading(IEnumerable<LoggerReading> readings, int loggerId, DateTime? through) =>
             readings.Where(r => r.LoggerId == loggerId && (!through.HasValue || r.TakenAt <= through.Value))
                 .OrderByDescending(r => r.TakenAt).FirstOrDefault();
 
+        // Places the logger on its pipe and adds the reading to its tooltip.
         private void SetReading(PressureLogger logger, LoggerReading? reading, int? building, BuildingPipeGraph? pipeline)
         {
             var position = new PointLatLng(logger.Latitude, logger.Longitude);
@@ -91,6 +98,7 @@ namespace WaterNetworkMonitoring
             ToolTipText = $"{logger.Name} ({LoggerId})\n{details}\nApproximate project location";
         }
 
+        // Keeps the selected logger tooltip visible.
         public static void Select(GMapOverlay? overlay, LoggerMapPin? selected)
         {
             if (overlay == null) return;
@@ -98,6 +106,7 @@ namespace WaterNetworkMonitoring
                 pin.ToolTipMode = pin == selected ? MarkerTooltipMode.Always : MarkerTooltipMode.OnMouseOver;
         }
 
+        // Draws the logger label and uses red when a leak is suspected.
         public override void OnRender(Graphics graphics)
         {
             var anchor = new Point(LocalPosition.X - Offset.X, LocalPosition.Y - Offset.Y);

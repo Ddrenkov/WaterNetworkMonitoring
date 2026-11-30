@@ -8,6 +8,9 @@ namespace WaterNetworkMonitoring.Models
 {
     public class PressureLogger
     {
+        // Stores the logger details and its position on the map.
+        // Represents a logger for clean water and wastewater, with links to other loggers or water meters.
+
         public int Id { get; set; }
         public string Name { get; set; } = string.Empty;
         public string ZoneName { get; set; } = string.Empty;

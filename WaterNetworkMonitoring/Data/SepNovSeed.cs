@@ -28,6 +28,7 @@ namespace WaterNetworkMonitoring.Data
 
         internal sealed record SampleData(List<LoggerReading> LoggerReadings, List<WaterMeterReading> MeterReadings);
 
+        // Adds the clean-water repair at Skaptopara on 31 October.
         internal static Repair[] GetRepairs()
         {
             return new[]
@@ -42,21 +43,23 @@ namespace WaterNetworkMonitoring.Data
             };
         }
 
+        // Creates normal clean-water readings for September and November.
+        // Updates the October logger readings after the repair.
         internal static SampleData Generate()
         {
-            // Created continuous meter counters and group their observations by meter.
+            // Creates the counters and groups the readings for each meter.
             var allMeterReadings = CreateMeterReadings(out var skaptoparaUsage);
             var meterHistories = GroupMeterReadings(allMeterReadings);
 
-            // Created healthy logger readings for September and November.
+            // Creates the two months without an added clean-water leak.
             var loggerReadings = new List<LoggerReading>();
             AddMonthReadings(loggerReadings, SeptemberStart, skaptoparaUsage, meterHistories);
             AddMonthReadings(loggerReadings, NovemberStart, skaptoparaUsage, meterHistories);
 
-            // Restored the October readings after the recorded repair.
+            // Returns the readings to normal after the saved repair time.
             AddReadingsAfterRepair(loggerReadings);
 
-            // October meter readings are provided by its own seed.
+            // Leaves October meter readings to the October seed.
             var meterReadings = new List<WaterMeterReading>();
             foreach (var reading in allMeterReadings)
             {
@@ -66,6 +69,8 @@ namespace WaterNetworkMonitoring.Data
             return new SampleData(loggerReadings, meterReadings);
         }
 
+        // Creates meter counters that continue across the months.
+        // Adds water use every 15 minutes and saves meter readings at the planned times.
         private static List<WaterMeterReading> CreateMeterReadings(out Dictionary<DateTime, int> skaptoparaUsage)
         {
             var readings = new List<WaterMeterReading>();
@@ -90,6 +95,7 @@ namespace WaterNetworkMonitoring.Data
                         var time = dayStart.AddMinutes((slot + 1) * 15);
                         if (time > DecemberStart.AddHours(6)) break;
 
+                        // Increases the counter with the water used, even between saved readings.
                         counter += usage[slot];
                         if (profile.Id == SkaptoparaMeterId)
                             skaptoparaUsage[time] = usage[slot];
@@ -97,6 +103,7 @@ namespace WaterNetworkMonitoring.Data
                         bool scheduled = time.Minute == 0 &&
                             (time.Hour == firstHour || time.Hour == firstHour + 12);
                         bool snapshot = time == ZapadOctober2026Seed.SnapshotAt;
+                        // Keeps only the twice-daily readings and the extra reading at the final saved date.
                         if (!scheduled && !snapshot) continue;
 
                         string reading = counter.ToString("D8", CultureInfo.InvariantCulture);
@@ -116,9 +123,10 @@ namespace WaterNetworkMonitoring.Data
             return readings.OrderBy(r => r.TakenAt).ThenBy(r => r.WaterMeterId).ToList();
         }
 
+        // Counts backwards from October so September ends with the correct counter.
         private static int GetStartingCounter(ZapadOctober2026Seed.MeterProfile profile, DateOnly firstDay)
         {
-            // Work back from October's starting counter so the months join correctly.
+            // Counts backwards from October's starting counter so the months join correctly.
             int counter = 500000 + profile.MapNumber * 10000;
             for (var day = firstDay; day < new DateOnly(2026, 9, 30); day = day.AddDays(1))
             {
@@ -128,6 +136,7 @@ namespace WaterNetworkMonitoring.Data
             return counter;
         }
 
+        // Groups the readings for each meter to use its own history.
         private static Dictionary<int, List<WaterMeterReading>> GroupMeterReadings(List<WaterMeterReading> readings)
         {
             var histories = new Dictionary<int, List<WaterMeterReading>>();
@@ -141,6 +150,8 @@ namespace WaterNetworkMonitoring.Data
             return histories;
         }
 
+        // Creates one reading every 15 minutes for each clean-water logger.
+        // The inlet flow is the sum of the three branches, without an added leak.
         private static void AddMonthReadings(List<LoggerReading> readings, DateTime monthStart,
             Dictionary<DateTime, int> skaptoparaUsage, Dictionary<int, List<WaterMeterReading>> histories)
         {
@@ -172,6 +183,8 @@ namespace WaterNetworkMonitoring.Data
             }
         }
 
+        // Removes the extra 500 L/h from L1 and L2 after the repair.
+        // Restores their normal pressure.
         private static void AddReadingsAfterRepair(List<LoggerReading> readings)
         {
             var repairTime = GetRepairs().Single(r => r.WaterSystem == WaterSystem.CleanWater).Date;
@@ -194,6 +207,8 @@ namespace WaterNetworkMonitoring.Data
             }
         }
 
+        // Adds the water used by the meters in this branch during the previous 15 minutes.
+        // Converts the total from litres to flow in cubic metres per hour.
         private static decimal Flow(int loggerId, Dictionary<int, List<WaterMeterReading>> histories, DateTime time)
         {
             decimal litres = 0;
@@ -205,6 +220,7 @@ namespace WaterNetworkMonitoring.Data
                 decimal after = ZapadFourLoggerSeed.CounterAt(history.Value, time);
                 litres += after - before;
             }
+            // Multiplying litres from 15 minutes by 0.004 gives flow in cubic metres per hour.
             return decimal.Round(litres * 0.004m, 3);
         }
 

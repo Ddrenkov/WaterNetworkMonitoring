@@ -3,6 +3,7 @@ using System.Text.Json;
 
 namespace WaterNetworkMonitoring
 {
+    // Loads the saved Zapad buildings and their map positions.
     internal static class BuildingMapData
     {
         internal sealed class Building
@@ -25,6 +26,7 @@ namespace WaterNetworkMonitoring
             public List<Building> Buildings { get; set; } = new();
         }
 
+        // Reads Buildings.json and sorts the buildings by their number.
         public static List<Building> Load()
         {
             using var stream = typeof(BuildingMapData).Assembly.GetManifestResourceStream(

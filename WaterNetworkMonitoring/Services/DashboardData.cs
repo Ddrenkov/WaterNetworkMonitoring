@@ -5,6 +5,7 @@ using WaterNetworkMonitoring.Models;
 
 namespace WaterNetworkMonitoring.Services
 {
+    // Prepares the readings, graphs and possible leak information for the dashboard.
     internal sealed class DashboardData
     {
         internal sealed record Month(int Year, int Number, int Count)
@@ -18,6 +19,7 @@ namespace WaterNetworkMonitoring.Services
         public List<WaterMeter> Meters { get; init; } = new();
         public List<Repair> Repairs { get; init; } = new();
 
+        // Finds the last clean-water repair before the selected month ends.
         public Repair? LatestCleanWaterRepair(Month month)
         {
             var end = new DateTime(month.Year, month.Number, 1).AddMonths(1);
@@ -31,6 +33,7 @@ namespace WaterNetworkMonitoring.Services
         }
         internal sealed record MeterComparison(MeterScope Scope, IReadOnlyList<BranchBalance> Balances, bool Estimated, string? Note);
 
+        // Finds the meters supplied by this logger and its branch loggers.
         private List<WaterMeter> SuppliedMeters(PressureLogger logger)
         {
             var loggerIds = new HashSet<int> { logger.Id };
@@ -45,6 +48,7 @@ namespace WaterNetworkMonitoring.Services
         public List<MeterScope> MeterScopes => Loggers.OrderBy(l => l.Id)
             .Select(l => new MeterScope(l.Id, l.Name, SuppliedMeters(l).Count)).ToList();
 
+        // Compares the water supplied by the logger with the water used by its meters.
         public MeterComparison CompareMeters(int loggerId, Month month)
         {
             var logger = Loggers.Single(l => l.Id == loggerId);
@@ -82,6 +86,7 @@ namespace WaterNetworkMonitoring.Services
             .Select(group => new Month(group.Key.Year, group.Key.Month, group.Count()))
             .OrderByDescending(month => month.Year).ThenByDescending(month => month.Number).ToList();
 
+        // Loads the Zapad loggers, meters, readings and repairs from the database.
         public static async Task<DashboardData> LoadAsync(CancellationToken cancellationToken)
         {
             using var db = new AppDbContext();
@@ -92,7 +97,7 @@ namespace WaterNetworkMonitoring.Services
             var loggers = await db.Loggers.AsNoTracking().Where(l => l.ZoneName == "Zapad" && l.WaterSystem == WaterSystem.CleanWater)
                 .ToListAsync(cancellationToken);
             var ids = loggers.Select(l => l.Id).ToArray();
-            // Load three calendar months, rather than cutting a month at an arbitrary row count.
+            // Loads three calendar months of logger readings, with extra time before them.
             var latest = await db.LoggerReadings.AsNoTracking().Where(r => ids.Contains(r.LoggerId))
                 .OrderByDescending(r => r.TakenAt).Select(r => (DateTime?)r.TakenAt)
                 .FirstOrDefaultAsync(cancellationToken);
@@ -122,6 +127,7 @@ namespace WaterNetworkMonitoring.Services
                 MeterReadings = meterReadings, Meters = meters, Repairs = repairs };
         }
 
+        // Puts the results for the selected month together for the dashboard.
         public DashboardReport Report(Month month)
         {
             var start = new DateTime(month.Year, month.Number, 1);
@@ -168,11 +174,12 @@ namespace WaterNetworkMonitoring.Services
             };
         }
 
+        // Keeps the time period covered by the inlet and all its branches.
         private List<LoggerReading> ComparisonReadings(PressureLogger logger)
         {
             if (logger.ParentLoggerId != null) return LoggerReadings;
 
-            // The inlet comparison needs a shared observation period for all its branches.
+            // Uses the time period that is available for the inlet and all its branches.
             DateTime from = DateTime.MinValue, to = DateTime.MaxValue;
             var monitored = Loggers.Where(item => item.Id == logger.Id || item.ParentLoggerId == logger.Id);
             foreach (var item in monitored)
@@ -187,6 +194,7 @@ namespace WaterNetworkMonitoring.Services
             return LoggerReadings.Where(reading => reading.TakenAt >= from && reading.TakenAt <= to).ToList();
         }
 
+        // Checks whether some counter values are calculated between saved readings.
         private bool HasEstimatedCounters(List<BranchBalance> balances, List<WaterMeter> meters)
         {
             var recorded = MeterReadings.GroupBy(reading => reading.WaterMeterId)
@@ -199,6 +207,7 @@ namespace WaterNetworkMonitoring.Services
             return false;
         }
 
+        // Checks each logger for a possible leak and counts cases with missing data.
         private List<(PressureLogger Logger, List<BranchBalance> Balances)> AnalyzeLoggers(
             DateTime baselineEnd, out int incomplete)
         {
@@ -224,6 +233,7 @@ namespace WaterNetworkMonitoring.Services
             return analyses;
         }
 
+        // Finds the latest possible leak in the selected month.
         private static (PressureLogger? Logger, BranchBalance? Balance) FindLatestLeak(
             List<(PressureLogger Logger, List<BranchBalance> Balances)> analyses, DateTime start, DateTime end)
         {
@@ -243,6 +253,7 @@ namespace WaterNetworkMonitoring.Services
             return (logger, latest);
         }
 
+        // Selects the logger with a possible leak first, or another logger if there is no warning.
         private PressureLogger? SelectLogger(PressureLogger? alertLogger, PressureLogger? inlet)
         {
             if (alertLogger != null) return alertLogger;
@@ -253,6 +264,7 @@ namespace WaterNetworkMonitoring.Services
             return inlet;
         }
 
+        // Describes the suspected part of the network. The exact leak point is not known.
         private string DescribeLeak(PressureLogger? logger, BranchBalance? leak, List<WaterMeter> meters)
         {
             if (logger == null || leak == null) return "";
@@ -266,6 +278,7 @@ namespace WaterNetworkMonitoring.Services
             return $"Suspected leak: downstream of logger {logger.Id}, serving {meters.Count} buildings. Exact point unknown.";
         }
 
+        // Prepares a separate graph line for each logger that has readings.
         private ChartSeries[] CreateSeries(List<LoggerReading> readings, Func<LoggerReading, decimal> value)
         {
             var series = new List<ChartSeries>();
@@ -279,6 +292,7 @@ namespace WaterNetworkMonitoring.Services
             return series.ToArray();
         }
 
+        // Checks that every day of the month has all the required readings.
         private static bool CompleteMonth(Month month, List<LoggerReading> readings)
         {
             var days = readings.GroupBy(reading => IntervalDate(reading.TakenAt)).ToArray();
@@ -288,10 +302,12 @@ namespace WaterNetworkMonitoring.Services
             return true;
         }
 
+        // Calculates the daily average values for the graphs.
         private static List<ChartPoint> Daily(List<LoggerReading> rows, Func<LoggerReading, decimal> value) =>
             rows.GroupBy(r => IntervalDate(r.TakenAt)).OrderBy(g => g.Key)
                 .Select(g => new ChartPoint(g.Key.ToDateTime(new TimeOnly(12, 0)), (double)g.Average(value))).ToList();
 
+        // Checks that the day has a reading for every 15-minute period.
         private static bool CompleteDay(DateOnly day, List<LoggerReading> readings)
         {
             var from = day.ToDateTime(TimeOnly.MinValue);
@@ -303,10 +319,11 @@ namespace WaterNetworkMonitoring.Services
             return true;
         }
 
-        // Each logger reading describes the preceding 15 minutes.
+        // Puts midnight readings in the previous day because they describe the previous 15 minutes.
         private static DateOnly IntervalDate(DateTime timestamp) => DateOnly.FromDateTime(timestamp.AddTicks(-1));
     }
 
+    // Keeps the results and graph values that are shown on the dashboard.
     internal sealed class DashboardReport
     {
         public string Period { get; init; } = "";

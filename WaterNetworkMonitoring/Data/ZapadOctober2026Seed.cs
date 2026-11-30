@@ -135,6 +135,8 @@ namespace WaterNetworkMonitoring.Data
 
         private sealed record IntervalTotals(int TotalLitres, int BranchLitres);
 
+        // Creates the October example data for the clean-water system.
+        // Creates the meter and logger readings in 15-minute steps through each day.
         internal static SampleData Generate()
         {
             var result = new SampleData(CreateBaseLoggers(),
@@ -165,9 +167,10 @@ namespace WaterNetworkMonitoring.Data
             return result;
         }
 
+        // Creates L1 for the whole zone and L2 for the Skaptopara branch.
         private static PressureLogger[] CreateBaseLoggers()
         {
-            // L3 and L4 are added by ZapadFourLoggerSeed.
+            // ZapadFourLoggerSeed adds L3 and L4.
             return new[]
             {
                 new PressureLogger
@@ -184,6 +187,8 @@ namespace WaterNetworkMonitoring.Data
             };
         }
 
+        // Adds the water used in this 15-minute period to each meter counter.
+        // Saves a reading only at the planned reading time for that meter.
         private static IntervalTotals AddMeterReadings(List<WaterMeterReading> readings,
             int[] counters, int[][] dailyUsage, int slot, DateTime time)
         {
@@ -212,6 +217,8 @@ namespace WaterNetworkMonitoring.Data
             return new IntervalTotals(totalLitres, branchLitres);
         }
 
+        // Most meters are read at 06:00 and 18:00, while the other group uses 02:00 and 14:00.
+        // Keeps the extra readings needed around the month and at the final date.
         private static bool ShouldSaveMeterReading(MeterProfile profile, DateTime time)
         {
             if (time == SnapshotAt) return true;
@@ -224,17 +231,20 @@ namespace WaterNetworkMonitoring.Data
             if (time.Hour != morningHour && time.Hour != eveningHour) return false;
 
             if (time >= MonthStart && time < MonthEnd) return true;
-            // The surrounding observations allow consumption at month boundaries to be estimated.
+            // Provides nearby readings so the counters at the start and end of the month can be estimated.
             if (time.Date == MonthStart.AddDays(-1) && time.Hour == eveningHour) return true;
             if (time.Date == MonthEnd && time.Hour == morningHour) return true;
             return false;
         }
 
+        // Creates the flow and pressure readings from the water used in this period.
+        // Adds extra water to the logger flow and lowers the pressure from the leak start time.
         private static void AddLoggerReadings(List<LoggerReading> readings, IntervalTotals totals,
             DateOnly day, int slot, DateTime time)
         {
             bool leaking = time.AddMinutes(-MinutesPerReading) >= LeakStart;
             int leakedLitres = 0;
+            // The example leak adds 125 litres every 15 minutes, which is 500 litres per hour.
             if (leaking) leakedLitres = LeakedLitresPerReading;
             decimal variation = ((int)(Noise(InletLoggerId, day.DayNumber, slot) % 41) - 20) / 1000m;
 
@@ -257,9 +267,11 @@ namespace WaterNetworkMonitoring.Data
             }
         }
 
+        // Splits the daily water use into 96 parts, one for every 15 minutes.
+        // The time of day and the building type change how much water goes into each part.
         internal static int[] CreateDailyUsage(MeterProfile profile, DateOnly day)
         {
-            // Give each quarter-hour a relative weight, then divide the daily litres between them.
+            // Assigns a weight to each quarter-hour and divides the daily litres between them.
             var dayStart = day.ToDateTime(TimeOnly.MinValue);
             var weights = new decimal[SlotsPerDay];
             decimal totalWeight = 0;
@@ -281,12 +293,14 @@ namespace WaterNetworkMonitoring.Data
                 runningWeight += weights[slot];
                 int targetLitres = (int)decimal.Round(dailyLitres * runningWeight / totalWeight,
                     0, MidpointRounding.AwayFromZero);
+                // Uses the difference between rounded totals so the parts still add up to the daily amount.
                 usage[slot] = targetLitres - assignedLitres;
                 assignedLitres = targetLitres;
             }
             return usage;
         }
 
+        // Adds a small change to the pressure so the example readings are not all the same.
         internal static decimal PressureVariation(DateTime time)
         {
             int dayNumber = DateOnly.FromDateTime(time.Date).DayNumber;
@@ -294,6 +308,7 @@ namespace WaterNetworkMonitoring.Data
             return ((int)(Noise(InletLoggerId, dayNumber, slot) % 41) - 20) / 1000m;
         }
 
+        // Selects the daily water use from the building type or the assumed number of people.
         private static decimal DailyLitres(MeterProfile profile)
         {
             foreach (var setting in SpecialDailyVolumes)
@@ -303,6 +318,8 @@ namespace WaterNetworkMonitoring.Data
             return profile.AssumedOccupants * LitresPerPersonPerDay;
         }
 
+        // Assigns more water use to busy hours and less to quiet hours.
+        // Homes have morning and evening peaks, while other buildings use their opening hours.
         private static decimal HourWeight(string kind, int hour)
         {
             foreach (var activity in Activities)
@@ -318,7 +335,8 @@ namespace WaterNetworkMonitoring.Data
             return 0.55m;
         }
 
-        // Keep the same repeatable variation so existing demo readings do not change.
+        // Uses the meter ID, day and time to make small changes in the example data.
+        // The same input always gives the same result, so the readings stay the same on every PC.
         private static uint Noise(int meterId, int dayNumber, int slot)
         {
             unchecked

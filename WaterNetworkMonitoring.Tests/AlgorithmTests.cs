@@ -7,9 +7,11 @@ using WaterNetworkMonitoring.Data;
 
 namespace WaterNetworkMonitoring.Tests;
 
+// Tests the clean-water checks, wastewater checks, monthly water use and seed data.
 [TestFixture]
 public class AlgorithmTests
 {
+    // Checks that equal supplied and used water gives no leak warning.
     [Test]
     public void BalancedSupply_DoesNotReportLeak()
     {
@@ -25,6 +27,7 @@ public class AlgorithmTests
         }
     }
 
+    // Checks that extra supplied water gives a leak warning and shows the pressure drop.
     [Test]
     public void SustainedExtraSupply_ReportsLeak()
     {
@@ -38,6 +41,7 @@ public class AlgorithmTests
         Assert.That(balances[^1].ExcessM3PerHour, Is.EqualTo(.5m));
     }
 
+    // Checks that a missing logger reading makes the incomplete period get skipped.
     [Test]
     public void MissingLoggerReading_SkipsIncompleteWindow()
     {
@@ -53,6 +57,7 @@ public class AlgorithmTests
             Assert.That(balance.LeakSuspected, Is.False);
     }
 
+    // Checks that normal readings clear the warning even when CUSUM is still above zero.
     [Test]
     public void BalancedReadingsAfterLeak_ClearWarningWhileCusumIsStillPositive()
     {
@@ -70,6 +75,7 @@ public class AlgorithmTests
         Assert.That(balances[^1].LeakSuspected, Is.False);
     }
 
+    // Checks that lower pressure alone does not give a leak warning.
     [Test]
     public void PressureDropWithoutWaterDifference_DoesNotReportLeak()
     {
@@ -84,6 +90,7 @@ public class AlgorithmTests
         Assert.That(balance.LeakSuspected, Is.False);
     }
 
+    // Checks that short history can give water balances when leak detection is optional.
     [Test]
     public void ShortHistory_ReturnsBalancesOnlyWhenDetectionIsOptional()
     {
@@ -100,6 +107,7 @@ public class AlgorithmTests
     }
 
 
+    // Checks that normal day and night changes do not give a cleaning warning.
     [Test]
     public void NormalDayAndNightFlows_DoNotRequireCleaning()
     {
@@ -108,6 +116,7 @@ public class AlgorithmTests
         Assert.That(alerts, Is.Empty);
     }
 
+    // Checks that two unusual readings are not enough for a cleaning warning.
     [Test]
     public void TwoAbnormalReadings_DoNotRequireCleaning()
     {
@@ -117,6 +126,7 @@ public class AlgorithmTests
         Assert.That(WasteWaterMaintenance.FindAlerts(readings), Is.Empty);
     }
 
+    // Checks that three dry readings with lower flow and higher water level show a blockage.
     [Test]
     public void ThreeDryAbnormalReadings_RequireCleaning()
     {
@@ -132,6 +142,7 @@ public class AlgorithmTests
         Assert.That(alert.ExtraLevelMetres, Is.EqualTo(.4m));
     }
 
+    // Checks that rainy readings do not create a blockage warning.
     [Test]
     public void RainyAbnormalReadings_DoNotRequireCleaning()
     {
@@ -142,6 +153,7 @@ public class AlgorithmTests
         Assert.That(WasteWaterMaintenance.FindAlerts(readings), Is.Empty);
     }
 
+    // Checks that the warning clears when the last readings return to normal.
     [Test]
     public void HealthyReadingsAfterBlockage_ClearWarning()
     {
@@ -157,6 +169,7 @@ public class AlgorithmTests
         Assert.That(WasteWaterMaintenance.FindAlerts(readings), Is.Empty);
     }
 
+    // Checks that missing normal history or an empty list gives no cleaning warning.
     [Test]
     public void MissingNormalHistory_DoesNotRequireCleaning()
     {
@@ -167,6 +180,7 @@ public class AlgorithmTests
         Assert.That(WasteWaterMaintenance.FindAlerts(Array.Empty<WasteWaterReading>()), Is.Empty);
     }
 
+    // Checks that monthly water use is the new counter minus the old counter.
     [Test]
     public void MonthlyConsumption_IsDifferenceBetweenCounters()
     {
@@ -177,6 +191,7 @@ public class AlgorithmTests
         Assert.That(usage.Estimated, Is.False);
     }
 
+    // Checks that October use is calculated between the start of October and the start of November.
     [Test]
     public void OctoberConsumption_UsesPlainLocalMonthBoundaries()
     {
@@ -189,6 +204,7 @@ public class AlgorithmTests
         Assert.That(usage.Estimated, Is.False);
     }
 
+    // Checks that monthly use is missing when there is no reading before the month starts.
     [Test]
     public void MissingMonthBoundary_DoesNotInventConsumption()
     {
@@ -199,6 +215,7 @@ public class AlgorithmTests
         Assert.That(usage.Note, Is.Not.Empty);
     }
 
+    // Checks the DateTime and datetime2(0) time fields and that the model matches the migrations.
     [Test]
     public void ReadingModels_UseOnePlainLocalTimestamp()
     {
@@ -216,6 +233,7 @@ public class AlgorithmTests
         Assert.That(db.Database.HasPendingModelChanges(), Is.False);
     }
 
+    // Checks that October logger readings stay 15 minutes apart and wastewater readings stay two hours apart.
     [Test]
     public void OctoberSeeds_KeepRegularLocalClockIntervals()
     {
@@ -238,6 +256,7 @@ public class AlgorithmTests
         }
     }
 
+    // Checks that September and November stay normal and the October leak is found in the three-month data.
     [Test]
     public void ThreeMonthCleanWaterSeeds_PreserveLeakAndRepairResults()
     {
@@ -267,6 +286,7 @@ public class AlgorithmTests
         Assert.That(usage.Meters.All(m => usage.Months.All(month => m.Months[month].Litres >= 0)), Is.True);
     }
 
+    // Checks that September has no blockage and the later wastewater data shows the problem at W2.
     [Test]
     public void WastewaterSeeds_PreserveHealthySeptemberAndBlockedNovember()
     {
@@ -283,11 +303,12 @@ public class AlgorithmTests
         Assert.That(alerts[0].ExtraLevelMetres, Is.GreaterThan(.45m));
     }
 
-    // Independent examples: no database, map controls or project seeds are loaded.
+    // Uses small examples without loading the database, map controls or project seeds.
     private sealed record CleanWaterExample(PressureLogger Logger, WaterMeter Meter,
         List<LoggerReading> LoggerReadings, List<WaterMeterReading> MeterReadings,
         DateTime BaselineEnd);
 
+    // Creates clean-water readings and adds extra flow when the leak option is on.
     private static CleanWaterExample CleanWaterReadings(bool leak = false)
     {
         var start = new DateTime(2026, 2, 1, 0, 0, 0);
@@ -295,7 +316,7 @@ public class AlgorithmTests
         var meter = new WaterMeter { Id = 100001, LoggerId = logger.Id };
         var loggerReadings = new List<LoggerReading>();
         var meterReadings = new List<WaterMeterReading>();
-        // Sixteen 12-hour meter windows; the first ten establish normal behaviour.
+        // Creates 16 periods of 12 hours and uses the first ten as the normal period.
         for (int window = 0; window <= 16; window++)
             meterReadings.Add(new WaterMeterReading
             {
@@ -314,10 +335,12 @@ public class AlgorithmTests
         return new(logger, meter, loggerReadings, meterReadings, start.AddHours(10 * 12));
     }
 
+    // Runs the clean-water check with the example logger and meter.
     private static IReadOnlyList<BranchBalance> Analyze(CleanWaterExample data) =>
         LeakDetectionService.AnalyzeSubzone(data.Logger, data.LoggerReadings,
             new[] { data.Meter }, data.MeterReadings, data.BaselineEnd);
 
+    // Creates wastewater readings with lower flow at night and higher flow during the day.
     private static List<WasteWaterReading> WastewaterReadings()
     {
         var start = new DateTime(2026, 2, 1, 0, 0, 0);
@@ -332,6 +355,7 @@ public class AlgorithmTests
         }).ToList();
     }
 
+    // Lowers the flow and raises the water level in the last readings.
     private static void AddBlockage(List<WasteWaterReading> readings, int count)
     {
         foreach (var reading in readings.TakeLast(count))
@@ -341,6 +365,7 @@ public class AlgorithmTests
         }
     }
 
+    // Creates two counter readings and returns their calculated monthly water use.
     private static WaterMeterConsumptionData.Consumption Consumption(
         DateTime first, DateTime last, int firstCounter, int lastCounter)
     {

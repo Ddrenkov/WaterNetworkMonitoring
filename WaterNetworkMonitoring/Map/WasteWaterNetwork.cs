@@ -3,6 +3,7 @@ using System.Text.Json;
 
 namespace WaterNetworkMonitoring
 {
+    // Loads the proposed wastewater network and counts its connected parts.
     internal sealed class WasteWaterNetwork
     {
         internal sealed record Node(long Id, double Latitude, double Longitude, int? BuildingNumber = null)
@@ -21,6 +22,7 @@ namespace WaterNetworkMonitoring
         public IReadOnlyList<Pipe> Pipes { get; }
         public int ComponentCount { get; }
 
+        // Stores nodes by their ID and checks the pipe connections.
         private WasteWaterNetwork(Snapshot data)
         {
             Nodes = data.Nodes.ToDictionary(node => node.Id);
@@ -28,6 +30,7 @@ namespace WaterNetworkMonitoring
             ComponentCount = CountComponents();
         }
 
+        // Reads the saved nodes and pipes from WasteWaterNetwork.json.
         public static WasteWaterNetwork Load()
         {
             using var stream = typeof(WasteWaterNetwork).Assembly.GetManifestResourceStream(
@@ -40,11 +43,13 @@ namespace WaterNetworkMonitoring
             return new WasteWaterNetwork(data);
         }
 
+        // Uses BFS to count the separate connected parts of the network.
         private int CountComponents()
         {
             var neighbours = Nodes.Keys.ToDictionary(id => id, _ => new List<long>());
             foreach (var pipe in Pipes)
             {
+                // Checks that both ends of the pipe refer to existing nodes.
                 if (!Nodes.ContainsKey(pipe.From) || !Nodes.ContainsKey(pipe.To))
                     throw new InvalidOperationException("A wastewater pipe refers to an unknown node.");
                 neighbours[pipe.From].Add(pipe.To);
@@ -56,6 +61,7 @@ namespace WaterNetworkMonitoring
             int components = 0;
             foreach (long start in Nodes.Keys)
             {
+                // Starts a new search only for a node that has not been visited.
                 if (!visited.Add(start)) continue;
                 components++;
                 queue.Enqueue(start);

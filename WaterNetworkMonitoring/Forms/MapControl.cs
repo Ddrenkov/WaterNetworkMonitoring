@@ -7,7 +7,7 @@ namespace WaterNetworkMonitoring
     public sealed class MapControl : GMapControl
     {
         // The designer can create a map before the containing form's constructor runs.
-        // Configure tracing before GMapControl's static constructor logs SQLite details.
+        // Configures tracing before GMapControl's static constructor logs SQLite details.
         static MapControl() => Program.ConfigureTraceOutput();
 
         public MapControl() => Program.ConfigureTraceOutput();

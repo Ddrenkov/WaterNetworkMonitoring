@@ -22,6 +22,7 @@ namespace WaterNetworkMonitoring
             this.currentAccount = currentAccount;
         }
 
+        // Loads the accounts when this page opens for a signed-in user.
         private void AccountManagementForm_Load(object? sender, EventArgs e)
         {
             ClearAccountRows();
@@ -37,12 +38,14 @@ namespace WaterNetworkMonitoring
         {
             OpenEditor(null);
         }
+        // Checks the current account role in the database before loading the accounts.
         private bool IsAdmin()
         {
             using var db = new AppDbContext();
             return db.Accounts.Any(a => a.Id == currentAccount.Id && a.Role == "Admin");
         }
 
+        // Loads the accounts from the database and adds each one to the list.
         private void LoadAccounts()
         {
             try
@@ -159,6 +162,7 @@ namespace WaterNetworkMonitoring
                     if (saved && id == currentAccount.Id)
                     {
                         using var db = new AppDbContext();
+                        // Loads the current account again so its name, email and role are up to date.
                         var updated = db.Accounts.AsNoTracking().Single(a => a.Id == currentAccount.Id);
                         currentAccount.Username = updated.Username;
                         currentAccount.Email = updated.Email;

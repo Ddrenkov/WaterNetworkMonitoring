@@ -23,6 +23,7 @@ namespace WaterNetworkMonitoring
 
             using AppDbContext db = new AppDbContext();
 
+            // Loads the account with the entered username from the database.
             var account = db.Accounts
                 .FirstOrDefault(a => a.Username == username);
 
@@ -32,6 +33,7 @@ namespace WaterNetworkMonitoring
                 return;
             }
 
+            // Checks the entered password against the saved password hash.
             bool correctPassword =
                 BCrypt.Net.BCrypt.Verify(password, account.PasswordHash);
 
@@ -41,6 +43,7 @@ namespace WaterNetworkMonitoring
                 return;
             }
 
+            // Passes the loaded account to the main form after a successful login.
             using MainForm mainForm = new MainForm(account);
 
             this.Hide();

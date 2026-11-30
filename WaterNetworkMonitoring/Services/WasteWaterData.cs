@@ -5,12 +5,14 @@ using WaterNetworkMonitoring.Models;
 
 namespace WaterNetworkMonitoring.Services
 {
+    // Loads the wastewater loggers and readings used by the Waste Water screen.
     internal sealed class WasteWaterData
     {
         public List<PressureLogger> Loggers { get; init; } = new();
         public List<WasteWaterReading> Readings { get; init; } = new();
         public List<WasteWaterReading> LatestReadings { get; init; } = new();
 
+        // Reads the Zapad wastewater data and finds the latest reading for each logger.
         public static async Task<WasteWaterData> LoadAsync(CancellationToken cancellationToken)
         {
             using var db = new AppDbContext();

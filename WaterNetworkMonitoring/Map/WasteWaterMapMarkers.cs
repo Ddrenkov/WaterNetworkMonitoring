@@ -4,11 +4,13 @@ using WaterNetworkMonitoring.Models;
 
 namespace WaterNetworkMonitoring
 {
+    // Displays wastewater loggers at their saved positions on the map.
     internal sealed class WasteWaterLoggerPin : GMapMarker
     {
         private readonly string label;
         public int LoggerId { get; }
         private readonly Color color;
+        // Sets the logger name, colour and tooltip.
         public WasteWaterLoggerPin(PressureLogger logger) : base(new PointLatLng(logger.Latitude,logger.Longitude))
         {
             LoggerId = logger.Id;
@@ -20,6 +22,7 @@ namespace WaterNetworkMonitoring
             ToolTipMode = MarkerTooltipMode.OnMouseOver;
             ToolTipText = $"Wastewater logger {logger.Name} ({logger.Id})";
         }
+        // Draws the logger label and its connection to the map position.
         public override void OnRender(Graphics graphics)
         {
             var anchor = new Point(LocalPosition.X-Offset.X,LocalPosition.Y-Offset.Y);
@@ -36,12 +39,15 @@ namespace WaterNetworkMonitoring
         }
     }
 
+    // Marks the points where wastewater pipes connect.
     internal sealed class WasteWaterJunctionPin : GMapMarker
     {
+        // Sets a small marker that does not respond to mouse clicks.
         public WasteWaterJunctionPin(PointLatLng position) : base(position)
         {
             Size = new Size(6,6); Offset = new Point(-3,-3); IsHitTestVisible = false;
         }
+        // Draws a white circle with a brown outline at the pipe connection.
         public override void OnRender(Graphics graphics)
         {
             graphics.FillEllipse(Brushes.White,LocalPosition.X,LocalPosition.Y,6,6);

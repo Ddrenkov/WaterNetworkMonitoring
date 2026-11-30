@@ -4,6 +4,7 @@ using System.Text.Json;
 
 namespace WaterNetworkMonitoring
 {
+    // Loads the proposed clean-water pipes and checks the building connections.
     internal sealed class BuildingPipeGraph
     {
         internal sealed record Connection(
@@ -15,6 +16,7 @@ namespace WaterNetworkMonitoring
             public bool Touches(int? number) =>
                 From.Number == number || To.Number == number;
 
+            // Finds the building at the other end of this pipe.
             public int Other(int number)
             {
                 if (From.Number == number)
@@ -42,6 +44,7 @@ namespace WaterNetworkMonitoring
 
         private readonly Dictionary<int, List<Connection>> neighbours;
 
+        // Connects neighbouring buildings in both directions.
         private BuildingPipeGraph(
             List<BuildingMapData.Building> buildings,
             List<Connection> connections)
@@ -59,6 +62,7 @@ namespace WaterNetworkMonitoring
             }
         }
 
+        // Loads the saved Zapad pipes and checks that every building can be reached.
         public static BuildingPipeGraph Create(
             List<BuildingMapData.Building> buildings,
             BlagoevgradNeighbourhoods.Zone zone)
@@ -95,6 +99,7 @@ namespace WaterNetworkMonitoring
             return graph;
         }
 
+        // Places the logger on the closest suitable pipe, away from the building markers.
         public PointLatLng PositionOnPipe(PointLatLng desired, int? servedBuilding = null)
         {
             var candidates = servedBuilding.HasValue
@@ -116,6 +121,7 @@ namespace WaterNetworkMonitoring
                      (desired.Lat - pipe.From.Latitude) * dy)
                     / (dx * dx + dy * dy);
 
+                // Keeps the position between 15% and 85% of the pipe length.
                 t = Math.Clamp(t, .15, .85);
 
                 var point = new PointLatLng(
@@ -134,6 +140,7 @@ namespace WaterNetworkMonitoring
             return nearest.Point;
         }
 
+        // Adds each proposed pipe as a blue line on the map.
         public GMapOverlay CreateOverlay(string id)
         {
             var overlay = new GMapOverlay(id);
@@ -159,6 +166,7 @@ namespace WaterNetworkMonitoring
             return overlay;
         }
 
+        // Changes pipe colours and line widths for selected or suspected branches.
         public void StyleOverlay(
             GMapOverlay overlay,
             bool visible,
@@ -185,7 +193,7 @@ namespace WaterNetworkMonitoring
             }
         }
 
-        // BFS
+        // Finds all reachable buildings with BFS and visits each building once.
         public HashSet<int> ReachableFrom(int buildingNumber)
         {
             var reached = new HashSet<int>();

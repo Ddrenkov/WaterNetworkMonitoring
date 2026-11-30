@@ -2,6 +2,7 @@ using WaterNetworkMonitoring.Models;
 
 namespace WaterNetworkMonitoring.Services
 {
+    // Checks for lower flow and higher water level that can mean cleaning is needed.
     internal static class WasteWaterMaintenance
     {
         private const int ReferenceDays = 7;
@@ -14,6 +15,7 @@ namespace WaterNetworkMonitoring.Services
         internal sealed record Alert(int LoggerId, decimal FlowDropPercent,
             decimal ExtraLevelMetres, DateTime TakenAt);
 
+        // Checks the reading history of each wastewater logger separately.
         public static List<Alert> FindAlerts(IEnumerable<WasteWaterReading> readings)
         {
             var alerts = new List<Alert>();
@@ -26,11 +28,13 @@ namespace WaterNetworkMonitoring.Services
             return alerts;
         }
 
+        // Compares the last three dry readings with the normal readings.
         private static Alert? FindAlert(int loggerId, WasteWaterReading[] history)
         {
-            // The first seven days are assumed to be a healthy reference period.
+            // Assumes the first seven days are normal and leaves rainy readings out.
             var referenceEnd = history[0].TakenAt.AddDays(ReferenceDays);
             var reference = history.Where(reading => reading.TakenAt < referenceEnd && !reading.IsRaining).ToArray();
+            // Selects dry readings from the latest 12 hours.
             var recentStart = history[^1].TakenAt.AddHours(-RecentHours);
             var recent = history.Where(reading => reading.TakenAt >= referenceEnd && !reading.IsRaining &&
                 reading.TakenAt > recentStart).TakeLast(RequiredReadings).ToArray();
@@ -43,14 +47,16 @@ namespace WaterNetworkMonitoring.Services
                 if (change == null) return null;
                 changes.Add(change.Value);
             }
+            // Adds a warning only when all three readings show both changes.
             return new Alert(loggerId, changes.Average(change => change.Drop),
                 changes.Average(change => change.Rise), recent[^1].TakenAt);
         }
 
+        // Checks the flow and water level against normal values from the same time of day.
         private static (decimal Drop, decimal Rise)? CompareWithReference(
             WasteWaterReading reading, WasteWaterReading[] reference)
         {
-            // Compare the same local hour and minute to account for the daily pattern.
+            // Compares the same hour and minute because flow normally changes during the day.
             var normal = reference.Where(row => row.TakenAt.Hour == reading.TakenAt.Hour &&
                 row.TakenAt.Minute == reading.TakenAt.Minute).ToArray();
             if (normal.Length < MinimumReferenceReadings) return null;
@@ -58,6 +64,7 @@ namespace WaterNetworkMonitoring.Services
             decimal normalFlow = Median(normal.Select(row => row.FlowM3PerHour));
             decimal normalLevel = Median(normal.Select(row => row.WaterLevelMetres));
             if (normalFlow <= 0) return null;
+            // Requires flow at 60% or less of normal and water level at least 15 cm higher.
             if (reading.FlowM3PerHour > normalFlow * MaximumFlowRatio) return null;
             if (reading.WaterLevelMetres < normalLevel + MinimumLevelRiseMetres) return null;
 
@@ -66,6 +73,7 @@ namespace WaterNetworkMonitoring.Services
             return (drop, rise);
         }
 
+        // Sorts the values and finds the middle value, or the average of the two middle ones.
         private static decimal Median(IEnumerable<decimal> values)
         {
             var sorted = values.OrderBy(value => value).ToArray();

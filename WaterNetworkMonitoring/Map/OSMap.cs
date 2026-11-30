@@ -5,6 +5,7 @@ using System.Net.Http;
 
 namespace WaterNetworkMonitoring
 {
+    // Loads OpenStreetMap images and saves local copies for later use.
     internal sealed class OSMap : GMapProvider
     {
         public static readonly OSMap Instance = new();
@@ -13,6 +14,7 @@ namespace WaterNetworkMonitoring
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "WaterNetworkMonitoring", "OsmTiles");
 
+        // Sets the maximum zoom and the OpenStreetMap credit.
         private OSMap()
         {
             MaxZoom = 19;
@@ -25,6 +27,7 @@ namespace WaterNetworkMonitoring
         public override PureProjection Projection => MercatorProjection.Instance;
         public override GMapProvider[] Overlays => new GMapProvider[] { this };
 
+        // Sets the download timeout and the application name sent with map requests.
         private static HttpClient CreateClient()
         {
             var client = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
@@ -32,6 +35,7 @@ namespace WaterNetworkMonitoring
             return client;
         }
 
+        // Reuses map images saved within seven days, or downloads and saves a new copy.
         public override PureImage GetTileImage(GPoint pos, int zoom)
         {
             string tilePath = Path.Combine(CacheFolder, zoom.ToString(), pos.X.ToString(), $"{pos.Y}.png");

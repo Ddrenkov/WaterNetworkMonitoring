@@ -7,6 +7,7 @@ namespace WaterNetworkMonitoring.Data
         public static readonly DateTime Start = new(2026, 9, 1, 0, 0, 0);
         public static readonly DateTime End = new(2026, 10, 1, 0, 0, 0);
 
+        // Creates the three wastewater loggers and their positions in Zapad.
         public static PressureLogger[] GetLoggers() => new[]
         {
             new PressureLogger { Id = 300001, Name = "W1", ZoneName = "Zapad", WaterSystem = WaterSystem.Wastewater,
@@ -25,6 +26,8 @@ namespace WaterNetworkMonitoring.Data
             new(Start.AddDays(24), Start.AddDays(24).AddHours(2))
         };
 
+        // Averages eight 15-minute samples to create each two-hour reading.
+        // Increases the flow and water level when rain overlaps this period.
         public static List<WasteWaterReading> GenerateTwoHourReadings()
         {
             var original = GenerateReadings().ToLookup(r => r.LoggerId);
@@ -35,6 +38,7 @@ namespace WaterNetworkMonitoring.Data
                 double rainMinutes = RainPeriods.Sum(r => Math.Max(0,
                     ((r.End < time ? r.End : time) - (r.Start > from ? r.Start : from)).TotalMinutes));
                 decimal wetFraction = (decimal)(rainMinutes / 120);
+                // The rain effect depends on how much of the two-hour period is wet.
                 foreach (var logger in GetLoggers())
                 {
                     var samples = original[logger.Id].Where(r => r.TakenAt > from && r.TakenAt <= time).ToArray();
@@ -50,6 +54,8 @@ namespace WaterNetworkMonitoring.Data
             return result;
         }
 
+        // Creates normal wastewater samples for September, without a blockage.
+        // There is more flow in the morning and evening and less during the night.
         public static List<WasteWaterReading> GenerateReadings()
         {
             var result = new List<WasteWaterReading>();

@@ -9,7 +9,7 @@ namespace WaterNetworkMonitoring.Data
         internal static readonly DateTime BlockageStartsAt = new DateTime(2026, 10, 12);
 
         internal sealed record RainPeriod(DateTime Start, DateTime End);
-        // Example rain dates, not historical weather observations.
+        // Uses example rain dates, not actual weather records.
         internal static readonly RainPeriod[] RainPeriods =
         {
             new(new DateTime(2026, 10, 4, 6, 0, 0), new DateTime(2026, 10, 4, 9, 0, 0)),
@@ -18,6 +18,8 @@ namespace WaterNetworkMonitoring.Data
             new(new DateTime(2026, 10, 28, 18, 0, 0), new DateTime(2026, 10, 28, 21, 0, 0))
         };
 
+        // Creates October wastewater readings every two hours for the same three loggers.
+        // Adds a growing blockage at W2 from 12 October and includes four rain periods.
         public static List<WasteWaterReading> GenerateReadings()
         {
             var result = new List<WasteWaterReading>();
@@ -35,7 +37,7 @@ namespace WaterNetworkMonitoring.Data
                 for (int i = 0; i < loggers.Length; i++)
                 {
                     decimal flowTotal = 0, levelTotal = 0;
-                    // Average eight quarter-hour samples for each two-hour reading.
+                    // Averages eight quarter-hour samples for each two-hour reading.
                     for (var sampleTime = from; sampleTime < time; sampleTime = sampleTime.AddMinutes(15))
                     {
                         var local = sampleTime;
@@ -52,9 +54,11 @@ namespace WaterNetworkMonitoring.Data
                         decimal blockage = loggers[i].Id == 300002
                             ? Math.Clamp((decimal)((sampleTime - BlockageStartsAt).TotalHours / (End - BlockageStartsAt).TotalHours), 0m, 1m)
                             : 0m;
+                        // Only W2 loses flow as the blockage grows, while water collects and raises its level.
                         flowTotal += flow * (1 - .35m * blockage);
                         levelTotal += level + .25m * blockage;
                     }
+                    // Saves the two-hour averages and adds the rain effect for the wet part of this period.
                     result.Add(new WasteWaterReading
                     {
                         LoggerId = loggers[i].Id, TakenAt = time,

@@ -39,7 +39,7 @@ namespace WaterNetworkMonitoring
             LayoutDashboard();
         }
 
-        // Used by the offline visual checks; the running application always loads SQL Server data.
+        // Uses sample data for the preview. The running application loads its data from SQL Server.
         internal DashboardControl(DashboardData preview) : this() => previewData = preview;
 
         private bool IsDesigner() => DesignMode || LicenseManager.UsageMode == LicenseUsageMode.Designtime;
@@ -56,6 +56,7 @@ namespace WaterNetworkMonitoring
         private void attributionLabel_LinkClicked(object? sender, LinkLabelLinkClickedEventArgs e) =>
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://www.openstreetmap.org/copyright") { UseShellExecute = true });
 
+        // Loads the map first, then loads the readings for the dashboard.
         private async void DashboardControl_Load(object? sender, EventArgs e)
         {
             if (IsDesigner() || initialized) return;
@@ -65,6 +66,7 @@ namespace WaterNetworkMonitoring
             else await LoadReadingsAsync();
         }
 
+        // Loads the saved Zapad zone, buildings and proposed pipes from the map files.
         private void InitializeMap()
         {
             var zones = BlagoevgradNeighbourhoods.LoadZones();
@@ -100,6 +102,7 @@ namespace WaterNetworkMonitoring
                 if (args.Button != MouseButtons.Left || marker.Tag is not BuildingMapData.Building building) return;
                 LoggerMapPin.Select(loggerPins, null);
                 mapHint.Text = $"Building {building.Number}";
+                // Finds the meter for the clicked building and its latest reading in the selected month.
                 if (data?.Meters.FirstOrDefault(m => m.MapNumber == building.Number) is { } meter)
                 {
                     if (meter.LoggerId.HasValue)
@@ -154,8 +157,10 @@ namespace WaterNetworkMonitoring
             LoggerMapPin.Select(loggerPins, null);
         }
 
+        // Loads the readings through DashboardData and shows them when the request finishes.
         private async Task LoadReadingsAsync()
         {
+            // Stops the previous loading request before starting a new one.
             loadCancellation?.Cancel();
             loadCancellation?.Dispose();
             loadCancellation = new CancellationTokenSource();
@@ -171,6 +176,7 @@ namespace WaterNetworkMonitoring
             catch (Exception ex) when (ex is Microsoft.Data.SqlClient.SqlException or InvalidOperationException or TimeoutException)
             {
                 if (IsDisposed || Disposing || token.IsCancellationRequested) return;
+                // Clears the old data when the new readings cannot be loaded.
                 data = null;
                 periodSelector.Items.Clear();
                 periodSelector.Enabled = false;
@@ -184,6 +190,7 @@ namespace WaterNetworkMonitoring
             }
         }
 
+        // Keeps the loaded data and adds its months to the month list.
         private void ShowData(DashboardData result)
         {
             data = result;
@@ -197,10 +204,11 @@ namespace WaterNetworkMonitoring
                 statusLabel.Text = "No data.";
                 return;
             }
-            // Start on the month with the most observations, rather than a short boundary day.
+            // Selects the month with the most readings when the data first loads.
             periodSelector.SelectedItem = months.OrderByDescending(m => m.Count).First();
         }
 
+        // Loads the results and last repair for the selected month from the data already read.
         private void ShowSelectedPeriod()
         {
             if (data == null || periodSelector.SelectedItem is not DashboardData.Month month) return;
@@ -221,6 +229,7 @@ namespace WaterNetworkMonitoring
             UpdateComparison();
         }
 
+        // Gets the water balance for the selected logger and month and shows it in the graphs.
         private void UpdateComparison()
         {
             flowChart.SetSeries(); lossChart.SetSeries();
@@ -247,7 +256,7 @@ namespace WaterNetworkMonitoring
                 UpdatePins(null);
                 return;
             }
-            // Match supply and meter use over the same recorded interval.
+            // Compares supplied water and meter use for the same time period.
             var gap = TimeSpan.FromTicks(balances.Max(b => (b.To - b.From).Ticks) * 3 / 2);
             flowChart.SetSeries(
                 new ChartSeries("Supply", Color.FromArgb(30,115,74), balances.Select(b => new ChartPoint(b.To,(double)b.SuppliedM3)).ToList(), gap),
@@ -266,6 +275,7 @@ namespace WaterNetworkMonitoring
             UpdatePins(null);
         }
 
+        // Clears the readings and graphs when there is no data to show.
         private void ClearReadings(string title, string detail)
         {
             leakPanel.BackColor = Color.White;
@@ -294,7 +304,7 @@ namespace WaterNetworkMonitoring
             {
                 float s = DeviceDpi / 96f;
                 int gap = (int)(16 * s);
-                // Leave room for the scrollbar before the taller layout makes it appear.
+                // Leaves room for the scrollbar before the taller layout makes it appear.
                 int available = ClientSize.Width - gap * 2 - SystemInformation.VerticalScrollBarWidth;
                 int width = Math.Min((int)(1120 * s), Math.Max((int)(280 * s), available));
                 bool narrow = width < 850 * s;
@@ -323,7 +333,7 @@ namespace WaterNetworkMonitoring
                 page.RowStyles[6].Height = graphHeight;
                 int height = page.RowStyles.Cast<RowStyle>().Sum(r => (int)r.Height);
                 page.Size = new Size(width, height);
-                // AutoScroll uses logical coordinates; retain the current vertical scroll position.
+                // Keeps the current vertical scroll position when AutoScroll changes the layout.
                 page.Location = new Point(gap + Math.Max(0, (available - width) / 2), gap + AutoScrollPosition.Y);
                 AutoScrollMinSize = new Size(0, height + gap * 2);
                 leakContent.ColumnStyles[0].Width = narrow ? 62 : 72;
